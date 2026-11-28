@@ -3,8 +3,8 @@ use transport::Link;
 
 use crate::net::player_sync::{take_info, take_state, PlayerInfoCache, SelfState, StateSnapshot};
 use crate::net::protocols::{
-    ClientMsg, LobbySettings, ServerMsg, LEAVE_TIMED_OUT, START_DENIED_ENDING, START_DENIED_NOT_HOST,
-    START_DENIED_STARTING,
+    CardboardBox, ClientMsg, LobbySettings, ServerMsg, SmokeRound, SmokeScore, SndRound, LEAVE_TIMED_OUT,
+    START_DENIED_ENDING, START_DENIED_NOT_HOST, START_DENIED_STARTING, START_DENIED_TOO_FEW,
 };
 use crate::types::maze::{CeilingLightInfo, Maze, Prop, PropKind, Room};
 use crate::types::world::WorldId;
@@ -40,7 +40,11 @@ pub struct NetUpdate {
     pub self_max_hp: Option<f32>,
     pub match_mode: Option<u8>,
     pub self_freeze_secs: Option<u8>,
-    pub bot_shots: Option<Vec<(u32, Vec3, Vec3)>>, // (shooter, start, end), before this the shooter was dropped
+    /// (shooter, start, end) of each shot a bot or another player fired (`MSG_SHOTS`)
+    pub shots: Option<Vec<(u32, Vec3, Vec3)>>,
+    pub bot_alerts: Vec<(u32, u8)>, // (bot id, BOT_ALERT_*): bots that just noticed us
+    // every box in one world, the whole list each time
+    pub boxes: Option<(WorldId, Vec<CardboardBox>)>, // (shooter, start, end), before this the shooter was dropped
     pub lobby_leader_id: Option<u32>,         // host player ID (0 = none)
     pub lobby_settings: Option<LobbySettings>, // the host's lobby console choices
     pub match_status: Option<u8>,             // MATCH_STATUS_*
@@ -51,6 +55,15 @@ pub struct NetUpdate {
 
     // S&D round state
     pub snd_round_state: Option<SndRoundState>,
+    pub smoke_round: Option<SmokeRound>,
+    pub smoke_coins: Option<Vec<(f32, f32, f32)>>,
+    pub smoke_scores: Option<Vec<SmokeScore>>,
+    pub smoke_coin_taken: Option<(f32, f32, f32)>,
+    pub smoke_gold_coin: Option<Option<((f32, f32, f32), f32)>>,
+    pub smoke_golden: Option<Vec<u32>>,
+    pub smoke_dots: Option<Vec<((f32, f32, f32), bool)>>,
+    // (shooter, found or 0 for a decoy, red handed, points it cost), oldest first
+    pub smoke_feed: Vec<(u32, u32, bool, i16)>,
 
     // chat lines and join/leave notices, oldest first
     pub chat: Vec<ChatEvent>,
@@ -137,9 +150,19 @@ pub fn poll_updates(link: &mut dyn Link, player_id: u32, info: &mut PlayerInfoCa
         death_killer_id: None,
         death_weapon: None,
         snd_round_state: None,
+        smoke_round: None,
+        smoke_coins: None,
+        smoke_scores: None,
+        smoke_coin_taken: None,
+        smoke_gold_coin: None,
+        smoke_golden: None,
+        smoke_dots: None,
+        smoke_feed: Vec::new(),
         received_any: false,
         self_freeze_secs: None,
-        bot_shots: None,
+        shots: None,
+        bot_alerts: Vec::new(),
+        boxes: None,
         lobby_leader_id: None,
         lobby_settings: None,
         match_status: None,
@@ -212,6 +235,7 @@ pub fn poll_updates(link: &mut dyn Link, player_id: u32, info: &mut PlayerInfoCa
                     Some(START_DENIED_NOT_HOST) => "Only the host can start the game",
                     Some(START_DENIED_STARTING) => "Match is starting: you will join it",
                     Some(START_DENIED_ENDING) => "Match is ending: wait for the next one",
+                    Some(START_DENIED_TOO_FEW) => "Smoke Break needs at least 2 players",
                     _ => "Match already running and full",
                 };
                 update.lobby_console_message = Some(msg.to_string());
@@ -292,12 +316,7 @@ pub fn poll_updates(link: &mut dyn Link, player_id: u32, info: &mut PlayerInfoCa
                 }
             }
             ServerMsg::SndRoundState(s) => {
-                let bomb_dropped = if s.bomb_carrier_id == 0 && !s.bomb_planted {
-                    Some(s.bomb_pos)
-                } else {
-                    None
-                };
-
+                let bomb_dropped = dropped_bomb(&s);
                 update.snd_round_state = Some(SndRoundState {
                     round: s.round,
                     max_rounds: s.max_rounds,
@@ -328,11 +347,25 @@ pub fn poll_updates(link: &mut dyn Link, player_id: u32, info: &mut PlayerInfoCa
                 let how = if reason == LEAVE_TIMED_OUT { "timed out" } else { "left the game" };
                 update.chat.push(ChatEvent::Notice(format!("{} {}", name, how)));
             }
-            ServerMsg::BotShots(fired) => {
-                let shots = update.bot_shots.get_or_insert_with(Vec::new);
+            ServerMsg::Shots(fired) => {
+                let shots = update.shots.get_or_insert_with(Vec::new);
                 shots.extend(fired.iter().map(|s| {
                     (s.shooter_id, vec3(s.start.0, s.start.1, s.start.2), vec3(s.end.0, s.end.1, s.end.2))
                 }));
+            }
+            ServerMsg::BotAlert { bot_id, level } => update.bot_alerts.push((bot_id, level)),
+            ServerMsg::Boxes { world, boxes } => {
+                update.boxes = Some((WorldId::from_u8(world).unwrap_or(WorldId::Lobby), boxes));
+            }
+            ServerMsg::SmokeRound(round) => update.smoke_round = Some(round),
+            ServerMsg::SmokeCoins(coins) => update.smoke_coins = Some(coins),
+            ServerMsg::SmokeScores(scores) => update.smoke_scores = Some(scores),
+            ServerMsg::SmokeCoinTaken { at } => update.smoke_coin_taken = Some(at),
+            ServerMsg::SmokeGoldCoin(coin) => update.smoke_gold_coin = Some(coin),
+            ServerMsg::SmokeGolden(ids) => update.smoke_golden = Some(ids),
+            ServerMsg::SmokeDots(dots) => update.smoke_dots = Some(dots),
+            ServerMsg::SmokeFeed { shooter, target, red_handed, points } => {
+                update.smoke_feed.push((shooter, target, red_handed, points))
             }
             _ => {}
         }
@@ -354,4 +387,43 @@ pub fn poll_updates(link: &mut dyn Link, player_id: u32, info: &mut PlayerInfoCa
     }
 
     update
+}
+
+/// Where the bomb lies on the floor, only when the server says it was
+/// dropped. No carrier alone does not mean dropped: a round without a human
+/// attacker has no bomb at all, and that used to show one at the origin.
+fn dropped_bomb(s: &SndRound) -> Option<(f32, f32, f32)> {
+    (s.bomb_dropped && s.bomb_carrier_id == 0 && !s.bomb_planted).then_some(s.bomb_pos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round(bomb_carrier_id: u32, bomb_dropped: bool) -> SndRound {
+        SndRound {
+            round: 1,
+            max_rounds: 7,
+            red_wins: 0,
+            blue_wins: 0,
+            phase: 1,
+            attacking_team: 1,
+            bomb_carrier_id,
+            bomb_pos: (4.0, 0.0, 6.0),
+            bomb_site: (10.0, 0.0, 10.0),
+            bomb_planted: false,
+            plant_progress: 0.0,
+            defuse_progress: 0.0,
+            phase_timer: 60.0,
+            bomb_dropped,
+        }
+    }
+
+    #[test]
+    fn only_a_bomb_the_server_dropped_is_shown() {
+        assert_eq!(dropped_bomb(&round(0, true)), Some((4.0, 0.0, 6.0)));
+        // nobody carries it and it was not dropped: no bomb this round
+        assert_eq!(dropped_bomb(&round(0, false)), None);
+        assert_eq!(dropped_bomb(&round(3, false)), None);
+    }
 }

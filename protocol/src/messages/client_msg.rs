@@ -19,6 +19,10 @@ pub enum ClientMsg {
     /// `headshot` trails `backstab` and is only written when it is, so the server can tell everyone how they died
     /// before this the server never knew a kill was a headshot
     Hit { victim_id: u32, damage: f32, weapon: Option<String>, backstab: Option<bool>, headshot: Option<bool> },
+    /// One trigger pull of a gun (not the knife or punch): `end` is where the
+    /// shooter's tracer ended (a shotgun's pellets averaged). The server starts
+    /// the shot at the shooter's own position and relays it to the others.
+    Shoot { end: Vec3 },
     RespawnRequest,
     StartGame {
         mode: Option<u8>,
@@ -43,6 +47,10 @@ pub enum ClientMsg {
     BotDespawnAll,
     Chat { text: String },
     EndMatch,
+    BoxEnter{id: u16},
+    BoxExit,
+    BoxShot { id: u16 },
+    SmokeGoGolden,
 }
 
 /// Marks the version at the end of a `Join`; 16 bits follow, see [`write_join_version`].
@@ -123,6 +131,7 @@ impl ClientMsg {
                 }
                 w.finish()
             }
+            ClientMsg::Shoot { end } => Writer::new(MSG_SHOOT).vec3(*end).finish(),
             ClientMsg::RespawnRequest => vec![MSG_RESPAWN_REQUEST],
             ClientMsg::StartGame { mode, duration, autofill, blue_bots } => {
                 let mut w = Writer::new(MSG_START_GAME);
@@ -156,6 +165,10 @@ impl ClientMsg {
             ClientMsg::BotDespawnAll => vec![MSG_BOT_DESPAWN_ALL],
             ClientMsg::Chat { text } => Writer::new(MSG_CHAT).str8(text).finish(),
             ClientMsg::EndMatch => vec![MSG_END_MATCH],
+            ClientMsg::BoxEnter{ id } => Writer::new(MSG_BOX_ENTER).u16(*id).finish(),
+            ClientMsg::BoxExit => vec![MSG_BOX_EXIT],
+            ClientMsg::BoxShot { id } => Writer::new(MSG_BOX_SHOT).u16(*id).finish(),
+            ClientMsg::SmokeGoGolden => vec![MSG_SMOKE_GO_GOLDEN],
         }
     }
 
@@ -186,6 +199,7 @@ impl ClientMsg {
                 backstab: r.bool(),
                 headshot: r.bool(),
             },
+            MSG_SHOOT => ClientMsg::Shoot { end: r.vec3()? },
             MSG_RESPAWN_REQUEST => ClientMsg::RespawnRequest,
             MSG_START_GAME => {
                 let mode = r.u8();
@@ -209,6 +223,10 @@ impl ClientMsg {
             MSG_BOT_DESPAWN_ALL => ClientMsg::BotDespawnAll,
             MSG_CHAT => ClientMsg::Chat { text: r.str8()? },
             MSG_END_MATCH => ClientMsg::EndMatch,
+            MSG_BOX_ENTER => ClientMsg::BoxEnter { id: r.u16()? },
+            MSG_BOX_EXIT => ClientMsg::BoxExit,
+            MSG_BOX_SHOT => ClientMsg::BoxShot { id: r.u16()? },
+            MSG_SMOKE_GO_GOLDEN => ClientMsg::SmokeGoGolden,
             _ => return None,
         };
         Some(msg)

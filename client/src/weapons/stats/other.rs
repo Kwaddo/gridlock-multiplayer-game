@@ -49,14 +49,13 @@ pub const MINIGUN: WeaponStats = WeaponStats {
     fsa_time: None,          // minigun never reaches FSA
     fsa_suppresses_kick: false,
 
-    fire_sound_asset_key: "ar_shot", // placeholder until we get a proper minigun sound
     icon_asset_key: "ar_icon",       // placeholder
     icon_width: 110.0,
     icon_height: 50.0,
     icon_flip_x: false,
 
-    // Minigun model includes hands — rendered as a single animated model
-    // like the sawnoff/knife. No separate hands drawn.
+    // Minigun model includes hands — rendered as a single animated model.
+    // No separate hands drawn.
     viewmodel_model: Some("fp_hands_minigun"),
     viewmodel_asset_key: None,
     viewmodel_scale: 0.0300,

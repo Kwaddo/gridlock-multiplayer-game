@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 use platform::Instant;
 
-use super::Server;
-use crate::net::PeerId;
+use super::{smoke_break, Server};
+use crate::net::{Packet, PeerId};
 use crate::player::Player;
 use crate::protocols::*;
 
@@ -51,9 +51,20 @@ fn same(info: &PlayerInfo, p: &Player) -> bool {
         && info.max_health == p.max_health.min(u16::MAX as u32) as u16
 }
 
-fn packets<'a>(entries: impl Iterator<Item = &'a PlayerInfo>) -> Vec<Vec<u8>> {
-    let entries: Vec<PlayerInfo> = entries.cloned().collect();
-    entries.chunks(PER_PACKET).map(|c| ServerMsg::PlayerInfo(c.to_vec()).encode()).collect()
+fn packets<'a>(entries: impl Iterator<Item = &'a PlayerInfo>) -> Vec<Packet> {
+    // each chunk is cloned once, straight into its message
+    let mut msgs = Vec::new();
+    let mut chunk: Vec<PlayerInfo> = Vec::new();
+    for info in entries {
+        chunk.push(info.clone());
+        if chunk.len() == PER_PACKET {
+            msgs.push(ServerMsg::PlayerInfo(std::mem::take(&mut chunk)).encode().into());
+        }
+    }
+    if !chunk.is_empty() {
+        msgs.push(ServerMsg::PlayerInfo(chunk).encode().into());
+    }
+    msgs
 }
 
 impl Server {
@@ -63,18 +74,38 @@ impl Server {
         let sync = &mut self.info_sync;
         let players = &self.players;
 
-        if sync.sent.len() > players.len() {
-            let ids: HashSet<u32> = players.values().map(|p| p.id).collect();
+        // in smoke break a box goes out under its alias with what a decoy has (nothing), a hider's
+        // real id keeps its name for the scores, a decoy's real id is never used so it goes nowhere
+        let shown = |(peer, p): (&PeerId, &Player)| !(p.smoke_alias.is_some() && smoke_break::is_decoy(*peer));
+        let expected = players.iter().filter(|e| shown(*e)).count()
+            + players.values().filter(|p| p.smoke_alias.is_some()).count();
+        if sync.sent.len() > expected {
+            let ids: HashSet<u32> = players
+                .iter()
+                .filter(|e| shown(*e))
+                .map(|(_, p)| p.id)
+                .chain(players.values().filter_map(|p| p.smoke_alias))
+                .collect();
             sync.sent.retain(|id, _| ids.contains(id));
         }
         sync.primed.retain(|addr| players.get(addr).is_some_and(|p| !p.is_bot));
 
+        // ids only: the info itself is read back from `sent` when sent
         let mut changed = Vec::new();
-        for p in players.values() {
+        for (peer, p) in players.iter() {
+            if let Some(alias) = p.smoke_alias {
+                let info = smoke_break::masked_info(alias);
+                if sync.sent.get(&alias) != Some(&info) {
+                    sync.sent.insert(alias, info);
+                    changed.push(alias);
+                }
+            }
+            if !shown((peer, p)) {
+                continue;
+            }
             if !sync.sent.get(&p.id).is_some_and(|s| same(s, p)) {
-                let info = info_of(p);
-                sync.sent.insert(p.id, info.clone());
-                changed.push(info);
+                sync.sent.insert(p.id, info_of(p));
+                changed.push(p.id);
             }
         }
 
@@ -84,7 +115,7 @@ impl Server {
             let all = packets(sync.sent.values());
             for addr in humans {
                 for msg in &all {
-                    let _ = self.outbox.send_to(msg, addr);
+                    self.outbox.send_shared(msg, addr);
                 }
                 sync.primed.insert(addr);
             }
@@ -93,10 +124,10 @@ impl Server {
 
         let newcomers: Vec<PeerId> = humans.filter(|addr| !sync.primed.contains(addr)).collect();
         if !changed.is_empty() {
-            let msgs = packets(changed.iter());
+            let msgs = packets(changed.iter().map(|id| &sync.sent[id]));
             for addr in sync.primed.iter() {
                 for msg in &msgs {
-                    let _ = self.outbox.send_to(msg, *addr);
+                    self.outbox.send_shared(msg, *addr);
                 }
             }
         }
@@ -104,7 +135,7 @@ impl Server {
             let all = packets(sync.sent.values());
             for addr in newcomers {
                 for msg in &all {
-                    let _ = self.outbox.send_to(msg, addr);
+                    self.outbox.send_shared(msg, addr);
                 }
                 sync.primed.insert(addr);
             }

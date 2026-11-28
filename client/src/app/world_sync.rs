@@ -13,7 +13,7 @@ mod merge;
 mod players;
 mod world_change;
 
-use combat::{apply_damage, apply_death, apply_kill_feed, spawn_bot_shots};
+use combat::{apply_damage, apply_death, apply_kill_feed, spawn_shots};
 use gun_game::apply_gun_level;
 use merge::{apply_player_info, merge_players};
 use players::{apply_player_list, apply_team_colors};
@@ -25,7 +25,7 @@ pub struct SyncResult {
     pub returned_to_lobby: bool, // true when a world-change back to Lobby was applied this poll
 }
 
-#[inline(always)]
+// not #[inline(always)]: it is called from 8 places and is large
 pub fn sync_world(
     link: Option<&mut dyn Link>,
     player_id: u32,
@@ -98,6 +98,7 @@ pub fn sync_world(
         let mut world_change_applied = false;
         if let Some((world_id, spawn, freeze_secs, timer_secs)) = updates.world_change {
             playing_state.current_world = world_id;
+            playing_state.box_world_changed(world_id);
             playing_state.mirrors = client::world::mirror::mirrors_for_world(world_id);
             playing_state.position = spawn;
             playing_state.movement_state.velocity = Vec3::ZERO;
@@ -143,8 +144,11 @@ pub fn sync_world(
         if let Some((damage, attacker_id, is_stun)) = updates.damage_taken {
             apply_damage(playing_state, damage, attacker_id, is_stun);
         }
-        if let Some(bot_shots) = updates.bot_shots {
-            spawn_bot_shots(playing_state, bot_shots, maze.as_ref());
+        if let Some(shots) = updates.shots {
+            spawn_shots(playing_state, shots, player_id);
+        }
+        for (bot_id, level) in updates.bot_alerts {
+            playing_state.note_bot_alert(bot_id, level);
         }
         if let Some(kills) = updates.kill_feed {
             apply_kill_feed(playing_state, kills, player_id, username);
@@ -234,9 +238,21 @@ pub fn sync_world(
         if let Some(score) = updates.team_score {
             playing_state.team_score = Some(score);
         }
+        // the server always sends the full list, so just swap ours out
+        if let Some((world, boxes)) = updates.boxes {
+            playing_state.take_box_list(world, boxes, player_id);
+        }
         if let Some(settings) = updates.lobby_settings {
             playing_state.host_settings = Some(settings);
         }
+        if let Some(round) = updates.smoke_round { playing_state.take_smoke_round(round); }
+        if let Some(coins) = updates.smoke_coins { playing_state.take_smoke_coins(coins); }
+        if let Some(scores) = updates.smoke_scores { playing_state.take_smoke_scores(scores); }
+        if let Some(at) = updates.smoke_coin_taken { playing_state.smoke_coin_taken(at); }
+        if let Some(coin) = updates.smoke_gold_coin { playing_state.take_smoke_gold_coin(coin); }
+        if let Some(ids) = updates.smoke_golden { playing_state.take_smoke_golden(ids, player_id); }
+        if let Some(dots) = updates.smoke_dots { playing_state.take_smoke_dots(dots); }
+        if !updates.smoke_feed.is_empty() { playing_state.take_smoke_feed(updates.smoke_feed, player_id); }
         if let Some(leader_id) = updates.lobby_leader_id {
             playing_state.lobby_leader_id = if leader_id == 0 { None } else { Some(leader_id) };
         }
@@ -251,7 +267,11 @@ pub fn sync_world(
         // MSG_PLAYER_LIST arrives. MSG_STATE creates/updates OtherPlayer
         // objects with default colors, so without this they would lose
         // their team tint until the next (infrequent) player list packet.
-        apply_team_colors(playing_state);
+        // Colours depend only on ids, teams and the match mode, all of which
+        // arrive from the server, so a poll that received nothing skips it.
+        if updates.received_any {
+            apply_team_colors(playing_state);
+        }
     }
 
     result

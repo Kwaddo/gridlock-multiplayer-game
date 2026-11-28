@@ -1,6 +1,6 @@
 mod audio;
+mod body_view;
 mod constants;
-mod event_sounds;
 mod hands;
 mod hitboxes;
 mod players;
@@ -16,7 +16,7 @@ use macroquad::prelude::*;
 
 use super::PlayingState;
 
-pub use event_sounds::EventSoundState;
+pub(super) use body_view::count as count_bodies;
 
 // player_anims_in_use is gone, it picked which shared clip clocks to tick each frame
 // now every body ticks its own clock (PlayerAnim), so nothing has to pick
@@ -24,6 +24,13 @@ pub use event_sounds::EventSoundState;
 impl PlayingState {
     #[inline(always)]
     pub fn simulate(&mut self, config: &GameConfig, maze: Option<&Maze>) {
+        body_view::reset_stats();
+        self.simulate_step(config, maze);
+        // after all movement, every path (dead, or a skipped long frame) included
+        self.prepare_bodies(config, maze);
+    }
+
+    fn simulate_step(&mut self, config: &GameConfig, maze: Option<&Maze>) {
         self.audio.set_levels(config.master_volume, config.mute_audio);
         let raw_delta = get_frame_time();
         if raw_delta > 0.20 {
@@ -56,9 +63,9 @@ impl PlayingState {
             self.dev_mode.default_character_requested = false;
             self.set_character(Self::DEFAULT_CHARACTER); // straight back to the default soldier
         }
-        if self.dev_mode.is_unlocked() {
-            self.dev_mode.character_label = self.character_label(); // kept fresh so "still loading" counts down
-        }
+
+        self.update_box_feel(delta);
+        self.update_smoke_break(delta);
 
         // update kill feed timers and drop expired entries in a single pass
         self.kill_feed.retain_mut(|entry| {
@@ -88,8 +95,6 @@ impl PlayingState {
         }
 
 
-        self.play_event_sounds(maze);
-
         if self.is_dead {
             self.simulate_dead(delta);
             return;
@@ -110,7 +115,7 @@ impl PlayingState {
 
         self.target_dummy.update(delta);
 
-        self.update_remote_players(delta, config, maze);
+        self.update_remote_players(delta, config);
         self.tick_timers(delta, maze);
 
         self.update_stamina(config, delta);
@@ -138,19 +143,21 @@ impl PlayingState {
         }
         self.apply_gravity(delta);
 
+        // collide with the whole body, eyes plus the head on top
+        let body_height = self.movement_state.collider_height();
         match self.current_world {
             WorldId::Lobby => {
                 collision::resolve_vertical(
                     &mut self.position,
                     &mut self.movement_state.velocity,
-                    self.movement_state.height,
+                    body_height,
                     &mut self.movement_state.is_grounded,
                 );
                 self.apply_movement(delta);
                 collision::resolve_horizontal(
                     &mut self.position,
                     &mut self.movement_state.velocity,
-                    self.movement_state.height,
+                    body_height,
                     self.movement_state.is_grounded,
                 );
             }
@@ -188,9 +195,10 @@ impl PlayingState {
         collision::resolve_mirrors(
             &mut self.position,
             &mut self.movement_state.velocity,
-            self.movement_state.height,
+            body_height,
             &self.mirrors,
         );
+        self.resolve_box_collision();
 
         if !was_grounded && self.movement_state.is_grounded {
             self.just_landed = true;
@@ -198,8 +206,6 @@ impl PlayingState {
             self.movement_state.jump_cooldown_timer = self.movement_config.jump_land_cooldown;
         }
         self.prev_was_reloading = self.weapons.active().is_reloading;
-
-        self.update_local_footsteps(delta, config);
         self.tick_emote(delta);
 
         // your one third person body follows you, after movement so the mirror isnt a frame behind
