@@ -35,7 +35,11 @@ type TeamSpawns = ((f32, f32, f32), (f32, f32, f32));
 
 impl MazeData {
     pub fn new(width: u8, height: u8) -> Self {
-        let seed = rand::thread_rng().gen();
+        Self::with_seed(width, height, rand::thread_rng().gen())
+    }
+
+    /// The maze a given seed always produces; tests use it to stay deterministic.
+    pub fn with_seed(width: u8, height: u8, seed: u64) -> Self {
         let (cells, rooms, props, lights, teleporter) = generate_maze(width, height, seed);
         Self::from_parts(width, height, cells, seed, rooms, props, lights, teleporter)
     }
