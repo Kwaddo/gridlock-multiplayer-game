@@ -52,7 +52,7 @@ impl Server {
             ClientMsg::Disconnect => {
                 handlers::handle_disconnect(&self.outbox, &mut self.players, src_addr)
             }
-            ClientMsg::Position { position, yaw, state_flags, event_flags, pitch } => {
+            ClientMsg::Position { position, yaw, state_flags, event_flags, pitch, emote } => {
                 // a boxed hider's box only goes where a box could have gone
                 let position = self.smoke_trusted_position(src_addr, position).unwrap_or(position);
                 handlers::handle_position(
@@ -64,6 +64,7 @@ impl Server {
                     state_flags,
                     event_flags,
                     pitch,
+                    emote,
                 );
             },
 
@@ -107,6 +108,9 @@ impl Server {
                 }
             }
             ClientMsg::Discover => handlers::handle_discover(&self.outbox, &self.players, &self.name, src_addr),
+            // an emoting player has their gun put away (the client locks it), so no hit or shot from them
+            ClientMsg::Hit { .. } | ClientMsg::Shoot { .. }
+                if self.players.get(&src_addr).is_some_and(|p| p.active_emote(Instant::now()) != EMOTE_NONE) => {}
             // nobody gets hurt in smoke break, finds are box shots
             ClientMsg::Hit { .. } if self.smoke_on() => {}
             ClientMsg::Hit { victim_id, damage, weapon, backstab, headshot } => {
@@ -207,6 +211,8 @@ impl Server {
                         position: bot_cfg.position,
                         yaw: std::f32::consts::PI,
                         pitch: 0.0,
+                        emote: 0,
+                        emote_since: Instant::now(),
                         health: hp,
                         max_health: hp,
                         is_alive: true,

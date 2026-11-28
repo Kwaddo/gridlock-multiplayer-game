@@ -42,12 +42,15 @@ pub(super) fn merge_players(playing_state: &mut PlayingState, snapshot: StateSna
             let dx = x - current.net.x;
             let dz = z - current.net.z;
             let pos_changed = dx * dx + dz * dz > 1.0e-4;
+            let emote_changed = incoming.emote != current.net.emote;
+            current.net.emote = incoming.emote;
             let state_changed = flags.sprinting != current.net.is_sprinting
                 || flags.ads != current.net.is_ads
                 || flags.crouching != current.net.is_crouching
                 || flags.prone != current.net.is_prone
                 || flags.sliding != current.net.is_sliding
-                || flags.jump_start;
+                || flags.jump_start
+                || emote_changed;
 
             if pos_changed || state_changed {
                 let effective_sprinting =
@@ -70,7 +73,7 @@ pub(super) fn merge_players(playing_state: &mut PlayingState, snapshot: StateSna
                 if candidate_dir != MoveDir::None {
                     current.anim.last_move_dir = candidate_dir;
                 }
-                current.anim.skin_type = AnimState::skin_from_state(anim_state, None);
+                current.anim.skin_type = AnimState::skin_from_state(anim_state, PlayerSkin::emote(current.net.emote));
                 current.anim.last_move_time = macroquad::time::get_time();
             }
             // When position is unchanged we do nothing — the per-frame
@@ -119,7 +122,7 @@ pub(super) fn merge_players(playing_state: &mut PlayingState, snapshot: StateSna
                 joined.net.is_sliding,
                 joined.net.evt_jump_start,
             );
-            joined.anim.skin_type = AnimState::skin_from_state(anim_state, None);
+            joined.anim.skin_type = AnimState::skin_from_state(anim_state, PlayerSkin::emote(joined.net.emote));
             joined.anim.last_move_dir = anim_state.move_dir;
             joined.apply_snapshot(joined.net.x, joined.net.y, joined.net.z, joined.net.yaw);
             playing_state.player_index.insert(joined.id, playing_state.other_players.len());
@@ -190,6 +193,7 @@ fn new_player(e: &PlayerState, flags: &Flags, world: WorldId, info: Option<&Play
     (p.net.x, p.net.y, p.net.z) = e.position;
     p.net.yaw = e.yaw;
     p.net.pitch = e.pitch;
+    p.net.emote = e.emote;
     p.smooth.pitch = e.pitch;
     p.net.is_sprinting = flags.sprinting;
     p.net.is_crouching = flags.crouching;

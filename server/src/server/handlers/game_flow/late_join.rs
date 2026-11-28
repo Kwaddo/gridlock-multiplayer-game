@@ -77,6 +77,7 @@ pub(super) fn join_running_match(
     };
     let Some(joiner) = players.get_mut(&src_addr) else { return };
     joiner.world = WorldId::Maze;
+    joiner.emote = EMOTE_NONE;
     joiner.team = team;
     joiner.position = spawn;
     joiner.post_teleport_freeze_until =

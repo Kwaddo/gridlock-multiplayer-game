@@ -299,7 +299,7 @@ fn a_boxed_hider_cant_teleport_and_gets_told_where_it_is() {
     let start = server.players[&hider].position;
     server.drain_outbox();
     let far = (start.0 + 20.0, 0.0, start.2 + 20.0);
-    let msg = ClientMsg::Position { position: far, yaw: 0.0, state_flags: None, event_flags: None, pitch: None };
+    let msg = ClientMsg::Position { position: far, yaw: 0.0, state_flags: None, event_flags: None, pitch: None, emote: None };
     server.handle_packet(hider, &msg.encode());
     assert_eq!(server.players[&hider].position, start, "the box stayed");
     let told = messages(&server.drain_outbox(), hider)

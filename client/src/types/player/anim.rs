@@ -65,7 +65,7 @@ impl RemoteAnim {
                     net.is_sliding,
                     false,
                 );
-                self.skin_type = AnimState::skin_from_state(anim, None);
+                self.skin_type = AnimState::skin_from_state(anim, PlayerSkin::emote(net.emote));
                 // no snap anymore, the smoothing catches up in ~0.1 s while the blend eases into idle
                 // before this it teleported the drawn body onto the real spot, a small visible jump
             }

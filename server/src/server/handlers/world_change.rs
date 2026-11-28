@@ -29,6 +29,7 @@ pub fn handle_world_change(
     }
 
     player.world = target;
+    player.emote = EMOTE_NONE;
 
     let (sx, sy, sz) = match target {
         WorldId::Lobby => (0.0_f32, 0.0_f32, 0.0_f32),

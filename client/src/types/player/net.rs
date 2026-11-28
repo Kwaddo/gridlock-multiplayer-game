@@ -17,4 +17,5 @@ pub struct NetState {
     pub is_airborne: bool,
     pub evt_jump_start: bool,
     pub evt_landed: bool,
+    pub emote: u8, // 0 = none, see EMOTE_*
 }

@@ -95,7 +95,7 @@ impl PlayingState {
         // slow walk focus, fades out as ads takes over so the two zooms dont stack
         let fov = fov * self.slow_walk_fov_factor() * (1.0 - fov_pinch);
 
-        Camera3D {
+        let first_person = Camera3D {
             position: eye_pos,
             target: eye_pos + forward,
             up,
@@ -106,7 +106,8 @@ impl PlayingState {
             projection: Projection::Perspective,
             render_target: None,
             viewport: None,
-        }
+        };
+        self.apply_emote_view(first_person, config, maze)
     }
 
     /// How much slow walk narrows the view, 1.0 = not at all. Fades out as ADS takes over so the

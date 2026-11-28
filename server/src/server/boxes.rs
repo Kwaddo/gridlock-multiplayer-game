@@ -333,7 +333,7 @@ mod tests {
     }
 
     fn walk_to(server: &mut Server, peer: PeerId, pos: (f32, f32, f32)) {
-        let msg = ClientMsg::Position { position: pos, yaw: 0.0, state_flags: None, event_flags: None, pitch: None };
+        let msg = ClientMsg::Position { position: pos, yaw: 0.0, state_flags: None, event_flags: None, pitch: None, emote: None };
         server.handle_packet(peer, &msg.encode());
     }
 

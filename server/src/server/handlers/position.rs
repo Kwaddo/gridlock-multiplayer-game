@@ -16,6 +16,7 @@ pub fn handle_position(
     state_flags: Option<u8>,
     event_flags: Option<u8>,
     pitch: Option<f32>,
+    emote: Option<u8>,
 ) {
 
     let Some(player) = players.get_mut(&src_addr) else { return };
@@ -36,6 +37,13 @@ pub fn handle_position(
     if let Some(pitch) = pitch {
         player.pitch = pitch; // older clients dont send it, theirs stays level
     }
+    if let Some(e) = emote {
+        let e = if e <= EMOTE_COUNT { e } else { EMOTE_NONE };
+        if e != player.emote {
+            player.emote = e;
+            player.emote_since = now;
+        }
+    }
     player.last_activity = now;
 
     if let Some(state_flags) = state_flags {
@@ -52,4 +60,31 @@ pub fn handle_position(
         player.evt_landed |= (event_flags & EVT_LANDED) != 0;
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use platform::Duration;
+
+    fn send(players: &mut HashMap<PeerId, Player>, peer: PeerId, e: u8) {
+        handle_position(&Outbox::default(), players, peer, (0.0, 0.0, 0.0), 0.0, None, None, None, Some(e));
+    }
+
+    #[test]
+    fn emote_ids_are_clamped_and_expire() {
+        let peer = PeerId(1);
+        let mut players = HashMap::from([(peer, Player::new(1, "a".into()))]);
+        send(&mut players, peer, EMOTE_COUNT);
+        assert_eq!(players[&peer].emote, EMOTE_COUNT);
+        for bad in [EMOTE_COUNT + 1, 255] {
+            send(&mut players, peer, EMOTE_COUNT);
+            send(&mut players, peer, bad);
+            assert_eq!(players[&peer].emote, EMOTE_NONE);
+        }
+        send(&mut players, peer, 1);
+        let p = &players[&peer];
+        assert_eq!(p.active_emote(Instant::now()), 1);
+        assert_eq!(p.active_emote(Instant::now() + Duration::from_secs(6)), EMOTE_NONE);
+    }
 }

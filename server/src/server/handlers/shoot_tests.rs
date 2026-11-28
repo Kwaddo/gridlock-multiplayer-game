@@ -306,3 +306,19 @@ fn a_suppressed_shot_is_not_relayed_but_still_barely_heard() {
     server.handle_packet(a, &shoot);
     assert_eq!(shots_to(&flush(&mut server), b).len(), 1);
 }
+
+#[test]
+fn an_emoting_player_cannot_shoot() {
+    let mut server = crate::server::Server::new();
+    let (a, b) = (PeerId(1), PeerId(2));
+    for (peer, name) in [(a, "alice"), (b, "bob")] {
+        server.handle_packet(peer, &ClientMsg::join(name).encode());
+        server.players.get_mut(&peer).unwrap().world = WorldId::Maze;
+    }
+    let alice = server.players.get_mut(&a).unwrap();
+    alice.emote = 1;
+    alice.emote_since = Instant::now();
+    server.drain_outbox();
+    server.handle_packet(a, &ClientMsg::Shoot { end: (1.0, 1.0, 5.0) }.encode());
+    assert!(shots_to(&flush(&mut server), b).is_empty(), "an emoting player's shot went out");
+}

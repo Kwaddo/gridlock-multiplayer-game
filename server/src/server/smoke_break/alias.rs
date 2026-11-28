@@ -52,6 +52,7 @@ pub fn masked_state(p: &Player, alias: u32) -> PlayerState {
         position,
         yaw,
         pitch: 0.0,
+        emote: EMOTE_NONE, // aliases and decoys never emote
         state_flags: 0,
         event_flags: 0,
         health: MASK_HEALTH,

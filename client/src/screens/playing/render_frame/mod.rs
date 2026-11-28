@@ -42,6 +42,10 @@ impl PlayingState {
 
         // the 3D world, then the mirrors on top of it
         self.draw_world(maze, camera.position);
+        // third person while emoting, so your own body shows outside mirrors too
+        if self.shows_own_body() {
+            self.draw_self_avatar();
+        }
         self.draw_mirrors(&live_mirrors);
         if self.dev_mode.ruler_active {
             if let (Some(mut start), Some(mut end)) = (self.dev_mode.ruler_start, self.dev_mode.ruler_end) {
@@ -92,8 +96,8 @@ impl PlayingState {
         // Lobby console (Start Game) overlay
         self.draw_lobby_console(config, player_id);
 
-        // Don't draw viewmodel while dead or when lobby console is open, and smoke break hiders get no gun
-        if !self.is_dead && !self.lobby_console_open && self.cardboard.in_box.is_none() && !self.smoke_hiding() && !self.smoke_gun_locked() {
+        // Don't draw viewmodel while dead, emoting or when lobby console is open, and smoke break hiders get no gun
+        if !self.is_dead && !self.lobby_console_open && self.cardboard.in_box.is_none() && !self.smoke_hiding() && !self.smoke_gun_locked() && self.emote_view_t() <= 0.0 {
             self.draw_viewmodel();
         }
         if self.box_eye_slot(config) {
@@ -145,7 +149,7 @@ impl PlayingState {
                 config,
                 self.smoke_minimap(),
                 self.smoke_hiding(),
-                self.smoke_gun_locked(),
+                self.smoke_gun_locked() || self.emote_view_t() > 0.0, // out of first person a centre crosshair points nowhere
             );
 
             // where recent hits came from, around the crosshair
@@ -350,6 +354,8 @@ impl PlayingState {
         if is_snd {
             self.draw_snd_hud(player_id);
         }
+
+        self.emote_wheel.draw(config.gui_scale_factor(), get_frame_time());
 
         // smoke break goes last so the blind screen covers everything under it
         if self.smoke_on() {

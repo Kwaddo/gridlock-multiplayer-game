@@ -206,7 +206,7 @@ impl PlayingState {
             self.movement_state.jump_cooldown_timer = self.movement_config.jump_land_cooldown;
         }
         self.prev_was_reloading = self.weapons.active().is_reloading;
-
+        self.tick_emote(delta);
 
         // your one third person body follows you, after movement so the mirror isnt a frame behind
         self.update_self_avatar(delta);

@@ -204,6 +204,7 @@ impl Bench {
                     state_flags: Some(0),
                     event_flags: Some(if jump { protocol::EVT_JUMP_START } else { 0 }),
                     pitch: Some(0.0),
+                    emote: None,
                 };
                 self.server.handle_packet(self.fakes[i].peer, &msg.encode());
             }

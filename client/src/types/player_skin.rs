@@ -28,6 +28,10 @@ pub enum PlayerSkin {
     CrouchDeath,
     ProneDeath,
     Twerk,
+    Breakdance,
+    RunningMan,
+    Gangnam,
+    Moonwalk,
     // new clips (2026-11-09): crawl back, slow walk, the 3 part jump, deaths by direction and headshot
     ProneBack,
     SlowWalkForward,
@@ -43,7 +47,7 @@ pub enum PlayerSkin {
 }
 
 impl PlayerSkin {
-    pub const ALL: [PlayerSkin; 37] = [
+    pub const ALL: [PlayerSkin; 41] = [
         PlayerSkin::Texture,
         PlayerSkin::RifleIdle,
         PlayerSkin::RifleAimIdle,
@@ -70,6 +74,10 @@ impl PlayerSkin {
         PlayerSkin::CrouchDeath,
         PlayerSkin::ProneDeath,
         PlayerSkin::Twerk,
+        PlayerSkin::Breakdance,
+        PlayerSkin::RunningMan,
+        PlayerSkin::Gangnam,
+        PlayerSkin::Moonwalk,
         PlayerSkin::ProneBack,
         PlayerSkin::SlowWalkForward,
         PlayerSkin::JumpStart,
@@ -82,6 +90,23 @@ impl PlayerSkin {
         PlayerSkin::DeathBackHeadshot,
         PlayerSkin::RifleFire,
     ];
+
+    /// Emote wheel clips, wire id is index + 1 (0 = none).
+    pub const EMOTES: [PlayerSkin; 5] = [
+        PlayerSkin::Twerk,
+        PlayerSkin::Breakdance,
+        PlayerSkin::RunningMan,
+        PlayerSkin::Gangnam,
+        PlayerSkin::Moonwalk,
+    ];
+
+    pub fn emote(id: u8) -> Option<PlayerSkin> {
+        (id as usize).checked_sub(1).and_then(|i| Self::EMOTES.get(i)).copied()
+    }
+
+    pub fn is_emote(self) -> bool {
+        Self::EMOTES.contains(&self)
+    }
 
     pub const fn is_model_based(self) -> bool {
         !matches!(self, PlayerSkin::Texture)
@@ -117,6 +142,10 @@ impl PlayerSkin {
             PlayerSkin::CrouchDeath => Some("anim_crouch_death"),
             PlayerSkin::ProneDeath => Some("anim_prone_death"),
             PlayerSkin::Twerk => Some("anim_emote_twerk"),
+            PlayerSkin::Breakdance => Some("anim_emote_breakdance"),
+            PlayerSkin::RunningMan => Some("anim_emote_running_man"),
+            PlayerSkin::Gangnam => Some("anim_emote_gangnam"),
+            PlayerSkin::Moonwalk => Some("anim_emote_moonwalk"),
             PlayerSkin::ProneBack => Some("anim_prone_back"),
             PlayerSkin::SlowWalkForward => Some("anim_slow_walk_forward"),
             PlayerSkin::JumpStart => Some("anim_jump_start"),
@@ -160,6 +189,10 @@ impl PlayerSkin {
             PlayerSkin::CrouchDeath => "Crouch Death",
             PlayerSkin::ProneDeath => "Prone Death",
             PlayerSkin::Twerk => "Twerk",
+            PlayerSkin::Breakdance => "Breakdance",
+            PlayerSkin::RunningMan => "Running Man",
+            PlayerSkin::Gangnam => "Gangnam",
+            PlayerSkin::Moonwalk => "Moonwalk",
             PlayerSkin::ProneBack => "Prone Back",
             PlayerSkin::SlowWalkForward => "Slow Walk Forward",
             PlayerSkin::JumpStart => "Jump Start",
@@ -215,7 +248,11 @@ impl PlayerSkin {
             // Extras
             PlayerSkin::ProneDeath => PlayerSkin::Slide,
             PlayerSkin::Slide => PlayerSkin::Twerk,
-            PlayerSkin::Twerk => PlayerSkin::ProneBack,
+            PlayerSkin::Twerk => PlayerSkin::Breakdance,
+            PlayerSkin::Breakdance => PlayerSkin::RunningMan,
+            PlayerSkin::RunningMan => PlayerSkin::Gangnam,
+            PlayerSkin::Gangnam => PlayerSkin::Moonwalk,
+            PlayerSkin::Moonwalk => PlayerSkin::ProneBack,
             PlayerSkin::ProneBack => PlayerSkin::SlowWalkForward,
             PlayerSkin::SlowWalkForward => PlayerSkin::JumpStart,
             PlayerSkin::JumpStart => PlayerSkin::FallLoop,
@@ -227,6 +264,29 @@ impl PlayerSkin {
             PlayerSkin::DeathFrontHeadshot => PlayerSkin::DeathBackHeadshot,
             PlayerSkin::DeathBackHeadshot => PlayerSkin::RifleFire,
             PlayerSkin::RifleFire => PlayerSkin::RifleIdle,
+        }
+    }
+}
+
+const _: () = assert!(PlayerSkin::EMOTES.len() == crate::net::protocols::EMOTE_COUNT as usize);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emote_ids_map_to_clips() {
+        assert_eq!(PlayerSkin::emote(0), None);
+        assert_eq!(PlayerSkin::emote(6), None);
+        assert_eq!(PlayerSkin::emote(255), None);
+        assert_eq!(PlayerSkin::emote(1), Some(PlayerSkin::Twerk));
+        assert_eq!(PlayerSkin::emote(5), Some(PlayerSkin::Moonwalk));
+    }
+
+    #[test]
+    fn emotes_use_emote_models() {
+        for s in PlayerSkin::EMOTES {
+            assert!(s.model_key().unwrap().starts_with("anim_emote_"));
         }
     }
 }

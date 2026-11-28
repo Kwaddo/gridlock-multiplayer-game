@@ -275,7 +275,8 @@ impl PlayerAnim {
         self.advance_upper(wants, fired, dt, models);
 
         // look up/down, not while dying or lying prone (bending a body on the floor looks broken)
-        self.bend = layerable;
+        // emotes skip the bend too, it would break the dance pose
+        self.bend = layerable && !skin.is_emote();
         self.pitch = input.pitch;
 
         if !model.drawn_on_gpu() {

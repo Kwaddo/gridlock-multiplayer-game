@@ -50,6 +50,7 @@ fn every_server_packet_decodes() {
         state_flags: Some(0),
         event_flags: Some(0),
         pitch: Some(0.2),
+        emote: Some(2),
     });
     step(&mut server, a, ClientMsg::Hit {
         victim_id: 2,
@@ -232,6 +233,7 @@ fn lobby_state_goes_out_at_half_rate_and_keeps_jump_events() {
         state_flags: Some(0),
         event_flags: Some(protocol::EVT_JUMP_START),
         pitch: Some(0.0),
+        emote: None,
     };
     server.handle_packet(a, &jump.encode());
 

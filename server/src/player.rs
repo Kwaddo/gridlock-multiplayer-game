@@ -1,4 +1,8 @@
-use platform::Instant;
+use platform::{Duration, Instant};
+
+use crate::protocols::EMOTE_NONE;
+
+pub const EMOTE_MAX: Duration = Duration::from_millis(5500); // client's 5 s + 0.35 s blend back, plus lag
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldId {
@@ -47,6 +51,8 @@ pub struct Player {
     pub position: (f32, f32, f32),
     pub yaw: f32,
     pub pitch: f32,
+    pub emote: u8, // 0 = none, see EMOTE_*
+    pub emote_since: Instant, // when `emote` last changed, see `active_emote`
     pub health: u32,
     pub max_health: u32,
     pub is_alive: bool,
@@ -99,6 +105,8 @@ impl Player {
             position: (0.0, 0.0, 0.0),
             yaw: 0.0,
             pitch: 0.0,
+            emote: 0,
+            emote_since: Instant::now(),
             health: 125,
             max_health: 125,
             is_alive: true,
@@ -142,6 +150,11 @@ impl Player {
             return true;
         }
         other.team != self.team && other.team != Team::Spectator
+    }
+
+    /// The emote others see at `now`: none once dead or past EMOTE_MAX (the client's own cap is only a courtesy).
+    pub fn active_emote(&self, now: Instant) -> u8 {
+        if self.is_alive && now.saturating_duration_since(self.emote_since) < EMOTE_MAX { self.emote } else { EMOTE_NONE }
     }
 
     /// In the maze and still in its post-teleport freeze at `now`: may not
