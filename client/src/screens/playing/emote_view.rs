@@ -22,9 +22,14 @@ const CAM_WALL_GAP: f32 = 0.2;
 const CAM_MIN_HEIGHT: f32 = 0.2;
 /// Camera blend past which your own body is drawn; nearer, the camera is inside the head.
 const SHOW_BODY_VIEW_T: f32 = 0.3;
-/// Bindings that end an emote: only movement, the gun is disabled instead.
-const ENDS_EMOTE: [&str; 9] =
-    ["Forward", "Backward", "Left", "Right", "Sprint", "Crouch", "Jump", "Slow Walk", "Prone"];
+
+/// How far back the orbit camera may go so it stays under `ceiling`; above the walls the whole maze shows.
+fn orbit_reach(pivot_y: f32, back_y: f32, ceiling: Option<f32>) -> f32 {
+    match ceiling {
+        Some(top) if back_y > 0.0 => ((top - pivot_y) / back_y).clamp(0.0, CAM_DISTANCE),
+        _ => CAM_DISTANCE,
+    }
+}
 
 impl PlayingState {
     /// An emote is playing, including the blend back to first person.
@@ -50,6 +55,12 @@ impl PlayingState {
         }
     }
 
+    /// Drop any emote at once (respawn, world change, new server), no blend back.
+    pub fn cancel_emote(&mut self) {
+        self.emote_wheel.reset();
+        self.emote_timeline = Default::default();
+    }
+
     /// Per-frame emote clock; clears the emote once the view is back in first person.
     pub(super) fn tick_emote(&mut self, dt: f32) {
         if self.emote_timeline.tick(dt, self.emote_wheel.playing) {
@@ -63,10 +74,19 @@ impl PlayingState {
             return;
         }
         let moved = self.move_dir != Vec3::ZERO
-            || config
-                .all_bindings()
-                .iter()
-                .any(|(name, bind)| ENDS_EMOTE.contains(name) && bind.is_pressed());
+            || [
+                config.bind_forward,
+                config.bind_backward,
+                config.bind_left,
+                config.bind_right,
+                config.bind_sprint,
+                config.bind_crouch,
+                config.bind_jump,
+                config.bind_slow_walk,
+                config.bind_prone,
+            ]
+            .iter()
+            .any(|b| b.is_pressed());
         if moved {
             self.emote_timeline.stop();
         }
@@ -85,11 +105,13 @@ impl PlayingState {
         );
         let pivot = self.position + vec3(0.0, CAM_PIVOT_HEIGHT, 0.0);
         let back = -forward;
+        let ceiling = maze.filter(|_| self.current_world == WorldId::Maze).map(|m| m.wall_height - CAM_WALL_GAP);
+        let reach = orbit_reach(pivot.y, back.y, ceiling);
         let hit = match self.current_world {
-            WorldId::Lobby => crate::world::lobby::ray_test_lobby(pivot, back, CAM_DISTANCE),
-            WorldId::Maze => maze.and_then(|m| m.ray_test_walls(pivot, back, CAM_DISTANCE)).map(|(_, d)| d),
+            WorldId::Lobby => crate::world::lobby::ray_test_lobby(pivot, back, reach),
+            WorldId::Maze => maze.and_then(|m| m.ray_test_walls(pivot, back, reach)).map(|(_, d)| d),
         };
-        let dist = hit.map_or(CAM_DISTANCE, |d| (d - CAM_WALL_GAP).max(0.0));
+        let dist = hit.map_or(reach, |d| (d - CAM_WALL_GAP).max(0.0));
         let mut eye = pivot + back * dist;
         eye.y = eye.y.max(self.position.y + CAM_MIN_HEIGHT);
 
@@ -100,5 +122,18 @@ impl PlayingState {
             fovy: fp.fovy + (tp_fov - fp.fovy) * t,
             ..fp
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orbit_stays_under_the_ceiling() {
+        assert_eq!(orbit_reach(1.2, 1.0, None), CAM_DISTANCE);
+        assert_eq!(orbit_reach(1.2, -0.5, Some(2.2)), CAM_DISTANCE);
+        assert_eq!(orbit_reach(1.2, 1.0, Some(2.2)), 1.0);
+        assert_eq!(orbit_reach(3.0, 1.0, Some(2.2)), 0.0);
     }
 }

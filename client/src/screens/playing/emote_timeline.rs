@@ -101,6 +101,16 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_timeline_starts_fresh() {
+        let mut t = EmoteTimeline::default();
+        run(&mut t, MAX_SECS + TRANSITION_SECS / 2.0, ID);
+        t = EmoteTimeline::default(); // what cancel_emote does
+        assert_eq!(t.view_t(), 0.0);
+        run(&mut t, 1.0, ID);
+        assert!(!t.is_ending());
+    }
+
+    #[test]
     fn switching_emote_restarts_the_clock() {
         let mut t = EmoteTimeline::default();
         run(&mut t, MAX_SECS - 0.5, ID);

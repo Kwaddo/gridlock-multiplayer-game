@@ -108,6 +108,9 @@ impl Server {
                 }
             }
             ClientMsg::Discover => handlers::handle_discover(&self.outbox, &self.players, &self.name, src_addr),
+            // an emoting player has their gun put away (the client locks it), so no hit or shot from them
+            ClientMsg::Hit { .. } | ClientMsg::Shoot { .. }
+                if self.players.get(&src_addr).is_some_and(|p| p.active_emote(Instant::now()) != EMOTE_NONE) => {}
             // nobody gets hurt in smoke break, finds are box shots
             ClientMsg::Hit { .. } if self.smoke_on() => {}
             ClientMsg::Hit { victim_id, damage, weapon, backstab, headshot } => {
@@ -209,6 +212,7 @@ impl Server {
                         yaw: std::f32::consts::PI,
                         pitch: 0.0,
                         emote: 0,
+                        emote_since: Instant::now(),
                         health: hp,
                         max_health: hp,
                         is_alive: true,

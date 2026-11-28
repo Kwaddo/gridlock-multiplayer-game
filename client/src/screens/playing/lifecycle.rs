@@ -64,6 +64,7 @@ impl PlayingState {
         self.player_info.clear();
         self.cardboard = super::cardboard::BoxState { look: self.cardboard.look, ..Default::default() };
         self.smoke = Default::default();
+        self.cancel_emote();
     }
 
     pub fn take_damage(&mut self, damage: f32, attacker_id: Option<u32>) {
@@ -222,6 +223,7 @@ impl PlayingState {
         // resend the weapon in hand: the server picks one on respawn, and
         // must show everyone the one we actually hold
         self.last_sent_weapon.clear();
+        self.cancel_emote();
     }
 
     /// Full-screen victory overlay displayed when the match ends.

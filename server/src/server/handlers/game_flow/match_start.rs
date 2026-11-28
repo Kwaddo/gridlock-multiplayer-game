@@ -142,6 +142,7 @@ pub fn maybe_start_match(
             for addr in joiners.iter() {
                 if let Some(player) = players.get_mut(addr) {
                     player.world = WorldId::Maze;
+                    player.emote = EMOTE_NONE;
                     // choose spawn based on match mode / team
                     if let Some((red_spawn, blue_spawn)) = team_spawns {
                         // balanced in the lobby (see game::balance_lobby_teams)

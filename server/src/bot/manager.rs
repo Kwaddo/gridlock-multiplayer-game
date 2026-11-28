@@ -120,6 +120,7 @@ impl BotManager {
             yaw: 0.0,
             pitch: 0.0,
             emote: 0,
+            emote_since: Instant::now(),
             health: 125,
             max_health: 125,
             is_alive: true,

@@ -177,6 +177,7 @@ pub fn move_all_players_to_lobby(
             continue;
         }
         p.world = WorldId::Lobby;
+        p.emote = EMOTE_NONE;
         p.position = (0.0_f32, 0.0_f32, 0.0_f32);
         if reset_scores {
             p.is_alive = true;
@@ -296,7 +297,7 @@ pub(crate) fn player_state(player: &Player, include_events: bool, now: Instant) 
         health: player.health.min(u16::MAX as u32) as u16,
         alive: player.is_alive,
         freeze_secs,
-        emote: if player.is_alive { player.emote } else { EMOTE_NONE },
+        emote: player.active_emote(now),
     }
 }
 

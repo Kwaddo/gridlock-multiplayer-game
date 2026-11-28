@@ -268,6 +268,8 @@ impl PlayerSkin {
     }
 }
 
+const _: () = assert!(PlayerSkin::EMOTES.len() == crate::net::protocols::EMOTE_COUNT as usize);
+
 #[cfg(test)]
 mod tests {
     use super::*;

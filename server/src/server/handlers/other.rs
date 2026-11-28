@@ -334,6 +334,7 @@ pub fn apply_damage(
 
         if let Some(vmut) = players.get_mut(&victim_addr) {
             vmut.is_alive = false;
+            vmut.emote = EMOTE_NONE;
             vmut.deaths += 1;
             vmut.death_time = Some(Instant::now());
         }
